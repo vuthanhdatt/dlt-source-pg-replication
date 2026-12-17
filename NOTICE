@@ -1,0 +1,17 @@
+dlt-source-pg-replication
+Copyright 2026 vuthanhdatt
+
+This product packages, without modification, the `pg_replication` verified
+source from:
+
+    dlt-hub/verified-sources
+    https://github.com/dlt-hub/verified-sources
+    Copyright dltHub and contributors
+    Licensed under the Apache License, Version 2.0
+
+The packaged files under `pg_replication/` are taken verbatim from
+`sources/pg_replication/` at upstream commit
+dd4b64c0708fe45cac9343e98c53a5b52a1290c4 (2026-11-15). No line of that
+directory has been changed; this repository adds only packaging metadata, so
+the source can be installed as a dependency instead of copied into every
+project that needs it.

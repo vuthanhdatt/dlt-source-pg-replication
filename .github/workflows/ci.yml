@@ -1,0 +1,113 @@
+# The packaged code is upstream's and is not linted or type-checked here: a
+# lint gate on a verbatim copy would only ever be satisfied by editing it, which
+# is the one thing this repository must not do. What CI checks is that the
+# package installs and imports on every Python it claims to support, and that
+# the copy has not drifted from upstream.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: Install and import
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install the package
+        run: uv pip install --system --python-version ${{ matrix.python-version }} .
+
+      - name: Import the public API
+        run: |
+          python - <<'PY'
+          import importlib
+
+          from pg_replication import (
+              init_replication,
+              replication_resource,
+              replication_slot_exists,
+          )
+          from pg_replication.version import __version__
+
+          # `arrow_helpers` is deliberately absent: it needs pyarrow and numpy,
+          # and `helpers.py` imports it lazily. A base install that pulled them
+          # in would be a regression, so this job must fail if it did.
+          for module in (
+              "pg_replication.decoders",
+              "pg_replication.exceptions",
+              "pg_replication.helpers",
+              "pg_replication.schema_types",
+              "pg_replication.snapshot",
+          ):
+              importlib.import_module(module)
+
+          for absent in ("numpy", "pyarrow"):
+              if importlib.util.find_spec(absent) is not None:
+                  raise SystemExit(f"the base install should not provide {absent}")
+
+          print(f"pg_replication {__version__} imports cleanly")
+          PY
+
+  pyarrow:
+    name: Import the pyarrow backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Install with the pyarrow extra
+        run: uv pip install --system ".[pyarrow]"
+
+      - name: Import arrow_helpers
+        run: python -c "import pg_replication.arrow_helpers; print('arrow backend imports cleanly')"
+
+  upstream:
+    name: Still identical to upstream
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The commit this copy was taken from. Bump it in the same commit that
+      # re-syncs the copy; a mismatch here means somebody edited the vendored
+      # code, which is exactly what this job exists to catch.
+      - name: Diff against dlt-hub/verified-sources
+        env:
+          UPSTREAM_COMMIT: dd4b64c0708fe45cac9343e98c53a5b52a1290c4
+        run: |
+          set -euo pipefail
+          base="https://raw.githubusercontent.com/dlt-hub/verified-sources/${UPSTREAM_COMMIT}/sources"
+          failed=0
+          for path in pg_replication/*.py; do
+            if ! curl -fsSL "${base}/${path}" -o /tmp/upstream.py; then
+              echo "::error file=${path}::not present upstream at ${UPSTREAM_COMMIT}"
+              failed=1
+              continue
+            fi
+            if ! diff -u /tmp/upstream.py "${path}"; then
+              echo "::error file=${path}::differs from upstream"
+              failed=1
+            fi
+          done
+          exit "${failed}"

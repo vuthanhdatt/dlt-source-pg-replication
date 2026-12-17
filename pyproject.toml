@@ -1,0 +1,49 @@
+[project]
+name = "dlt-source-pg-replication"
+version = "1.0.2"
+description = "The dlt pg_replication verified source, packaged so it can be installed instead of copied"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10,<3.15"
+keywords = ["dlt", "postgres", "logical-replication", "cdc"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Database",
+]
+
+dependencies = [
+    "dlt>=1.33.0,<2.0.0",
+    # The source opens its own psycopg2 replication connection.
+    "psycopg2-binary>=2.9.9",
+    # Pinned below 2.1 on purpose, and this is the right place for the pin
+    # rather than in a project that merely uses this source. `helpers.py`
+    # reflects the source schema through SQLAlchemy and hands the resulting
+    # connection to psycopg2 type adapters; SQLAlchemy 2.1 makes psycopg v3 the
+    # default driver for a bare `postgresql://` URL, and those adapters reject
+    # a psycopg v3 connection.
+    "sqlalchemy>=2.0.30,<2.1",
+]
+
+[project.optional-dependencies]
+# Only `backend="pyarrow"` needs these. `helpers.py` imports `arrow_helpers`
+# lazily, inside the function that uses it, so the base install genuinely does
+# not need pyarrow or numpy -- and CI installs the package both ways to keep
+# that true.
+pyarrow = ["pyarrow>=14.0.0", "numpy>=1.21"]
+
+[project.urls]
+Homepage = "https://github.com/vuthanhdatt/dlt-source-pg-replication"
+Upstream = "https://github.com/dlt-hub/verified-sources/tree/master/sources/pg_replication"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pg_replication"]
+
+[tool.hatch.build.targets.sdist]
+include = ["pg_replication", "LICENSE", "NOTICE", "README.md"]
