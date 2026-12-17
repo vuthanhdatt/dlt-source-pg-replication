@@ -33,12 +33,19 @@ jobs:
         with:
           enable-cache: true
 
+      # A real virtualenv per matrix entry, not `--system`. The runners ship an
+      # externally-managed Python, so `--system` fails outright -- and
+      # `--python-version` only constrains resolution, it does not choose the
+      # interpreter the package is installed for, which is the whole question
+      # this job exists to answer.
       - name: Install the package
-        run: uv pip install --system --python-version ${{ matrix.python-version }} .
+        run: |
+          uv venv -p ${{ matrix.python-version }} .venv
+          uv pip install --python .venv/bin/python .
 
       - name: Import the public API
         run: |
-          python - <<'PY'
+          ./.venv/bin/python - <<'PY'
           import importlib
 
           from pg_replication import (
@@ -78,10 +85,12 @@ jobs:
           enable-cache: true
 
       - name: Install with the pyarrow extra
-        run: uv pip install --system ".[pyarrow]"
+        run: |
+          uv venv -p 3.12 .venv
+          uv pip install --python .venv/bin/python ".[pyarrow]"
 
       - name: Import arrow_helpers
-        run: python -c "import pg_replication.arrow_helpers; print('arrow backend imports cleanly')"
+        run: ./.venv/bin/python -c "import pg_replication.arrow_helpers; print('arrow backend imports cleanly')"
 
   upstream:
     name: Still identical to upstream
